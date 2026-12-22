@@ -1,0 +1,79 @@
+/* VOICE: sessiz, sürükleyici; yazı yalnızca gerektiğinde, küçük ve kısa
+   IDEA: gerçek bir üniversite kimya laboratuvarına kapıdan girmek
+   PICTURE: tam ekran 3B oda: epoksi tezgâhlar, karlı dağlara bakan pencereler, çeker ocak, kimyasal dolabı, vitrin
+   COLOUR and TYPE: oda kendi renklerinde; arayüz koyu buzlu cam, fenolftalein pembesi vurgu; Manrope
+   LAYOUT: sahne tüm ekran; altta tek bir kontrol şeridi, sağ üstte seçili kabın kartı */
+:root{color-scheme:dark;--ui:rgba(14,20,23,.8);--ln:rgba(255,255,255,.15);--ink:#eef3f2;--mute:#a9b8b6;--acc:#ff4f8f;--cool:#5fd0d6}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#11171a;color:var(--ink);font:15px/1.45 Manrope,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:42px;border-radius:12px;border:1px solid var(--ln);background:rgba(255,255,255,.07);padding:8px 14px}
+button:hover{background:rgba(255,255,255,.14)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
+.pri:hover{background:#ff6aa2}
+.on{border-color:var(--cool);color:var(--cool)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.ui{background:var(--ui);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ln);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#tag{position:fixed;pointer-events:none;background:rgba(10,14,16,.85);color:#fff;font-weight:700;font-size:14px;padding:5px 10px;border-radius:9px;white-space:nowrap;display:none;transform:translate(14px,14px);z-index:9}
+#toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);padding:10px 16px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:8;max-width:calc(100% - 24px);text-align:center}
+#corner{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;z-index:5}
+#corner button{background:var(--ui);backdrop-filter:blur(10px);font-size:14px;font-weight:700}
+#bar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(780px,calc(100% - 24px));padding:12px 14px;z-index:5}
+.bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bh b{font-size:18px;font-weight:800;margin-inline-end:auto}
+.pg{display:flex;align-items:center;gap:6px}
+.pg span{font-size:14px;color:var(--mute);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg button,.ic{min-width:42px;padding:6px 10px;font-weight:800}
+.bd{font-size:14px;color:var(--mute);margin-top:8px;max-height:30vh;overflow:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.ro{display:inline-flex;flex-direction:column;background:rgba(255,255,255,.06);border-radius:10px;padding:4px 10px;min-width:92px}
+.ro span{font-size:12px;color:var(--mute)}.ro b{font-size:20px;line-height:1.15;white-space:nowrap}
+.msg{font-size:14px;font-weight:700;color:var(--cool);margin-top:8px;min-height:1.2em}
+.chart{width:100%;max-width:360px;height:auto;display:block}
+#card{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:310px;padding:14px;z-index:6}
+#card h3{margin:0;font-size:17px;font-weight:800;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.stat{font-size:22px;font-weight:800;margin:6px 0 2px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:13px;font-weight:700;border-radius:99px;padding:3px 10px;background:rgba(255,255,255,.09);display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.4)}
+.log{font-size:13px;color:var(--mute);margin-top:8px}
+#amt{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(460px,calc(100% - 24px));padding:16px;z-index:7}
+#amt h3{margin:0 0 2px;font-size:19px;font-weight:800}
+#amt .f{color:var(--mute);font-size:14px}
+.inp{display:flex;align-items:center;gap:10px;margin-top:12px}
+.inp input{width:140px;min-height:46px;border-radius:12px;border:1px solid var(--ln);background:rgba(0,0,0,.25);padding:6px 12px;font-size:22px;font-weight:800}
+.inp span{font-size:18px;font-weight:700;color:var(--mute)}
+.q{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.q button{min-height:36px;padding:4px 10px;font-size:14px}
+.lbl{font-size:12px;color:var(--mute);margin-top:12px}
+#insp{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:14px 16px;z-index:7}
+#insp h3{margin:0;font-size:20px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#insp p{margin:6px 0 0;font-size:14px}#insp .w{color:#ffb3cc}
+#intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,rgba(10,14,16,.35),rgba(10,14,16,.85));z-index:10;padding:16px}
+#intro .box{padding:28px;max-width:440px;text-align:center}
+#intro h1{margin:0 0 6px;font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:800}
+#intro p{color:var(--mute);margin:0 0 16px}
+.keys{display:grid;gap:8px;text-align:start;margin:0 0 20px;font-size:14px}
+.keys div{display:flex;gap:10px;align-items:center}
+.keys kbd{flex:none;min-width:92px;text-align:center;background:rgba(255,255,255,.1);border:1px solid var(--ln);border-radius:8px;padding:3px 8px;font:700 13px Manrope,sans-serif}
+#enter{width:100%;min-height:52px;font-size:17px}
+#ch{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.35);pointer-events:none;z-index:4}
+#ch::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#aim{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);pointer-events:none;z-index:4;text-align:center;font-weight:800;font-size:15px;text-shadow:0 1px 3px rgba(0,0,0,.9);white-space:nowrap}
+#aim .a{display:inline-block;margin-inline-start:8px;background:var(--acc);color:#fff;border-radius:6px;padding:1px 8px;font-size:13px;text-shadow:none}
+#aim .s{display:block;font-size:13px;font-weight:700;color:#e6eeec;margin-top:2px}
+button[data-k]::before{content:attr(data-k);display:inline-block;font:800 11px Manrope,sans-serif;background:rgba(255,255,255,.18);border-radius:5px;padding:1px 5px;margin-inline-end:6px;vertical-align:1px}
+.keysl{margin-top:10px;font-size:13px;color:var(--mute)}.keysl kbd{font:800 11px Manrope,sans-serif;background:rgba(255,255,255,.16);border-radius:5px;padding:1px 6px;margin-inline-end:4px}
+@media (pointer:coarse){button[data-k]::before{display:none}}
+#sel{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:330px;padding:14px;z-index:6}
+#sel h3{margin:0;font-size:18px;font-weight:800;display:flex;justify-content:space-between;gap:8px;align-items:center}
+#sel p{margin:8px 0 0;font-size:14px}#sel .w{color:#ffb3cc}#sel .chip{margin-top:8px}
+.dsc{font-size:14px;margin:8px 0 0;color:#dfe7e6}
+#help{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));padding:16px;width:300px;z-index:6}
+@media(max-width:640px){#sel{left:12px;right:12px;width:auto;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;max-height:45vh;overflow:auto}#card{left:12px;right:12px;width:auto;top:calc(62px + env(safe-area-inset-top));padding:10px 12px}.stat{font-size:18px}#amt{bottom:calc(12px + env(safe-area-inset-bottom))}.ro b{font-size:17px}.bh b{font-size:16px}}
