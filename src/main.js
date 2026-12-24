@@ -92,7 +92,7 @@ function at(g,o,x=0,y=0,z=0){o.position.set(x,y,z);g.add(o);return o}
 function rod(a,b,r,m){const d=b.clone().sub(a),o=mesh(cylG(r,r,d.length(),12),m);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(V3(0,1,0),d.normalize());return o}
 const tubeC=(pts,r,m,s=40)=>mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>p.isVector3?p:V3(...p))),s,r,10),m);
 function interp(p,y){for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];if(b[1]>a[1]&&y>=a[1]&&y<=b[1])return a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])}return y<p[0][1]?p[0][0]:p[p.length-1][0]}
-function fillG(p,y0,y1,ins=.012){const ys=[y0];p.forEach(q=>{if(q[1]>y0&&q[1]<y1)ys.push(q[1])});ys.push(y1);const pts=[V2(0,y0)];ys.forEach(y=>pts.push(V2(Math.max(.002,interp(p,y)-ins),y)));pts.push(V2(0,y1));return new THREE.LatheGeometry(pts,36)}
+function fillG(p,y0,y1,ins=.012,dip=0){const ys=[y0];p.forEach(q=>{if(q[1]>y0&&q[1]<y1)ys.push(q[1])});ys.push(y1);const pts=[V2(0,y0)];ys.forEach(y=>pts.push(V2(Math.max(.002,interp(p,y)-ins),y)));if(dip>.004){const R=Math.max(.002,interp(p,y1)-ins);for(let i=1;i<10;i++){const q=1-i/10;pts.push(V2(R*q,y1-dip*Math.exp(-q*q*7)))}pts.push(V2(0,y1-dip))}else pts.push(V2(0,y1));return new THREE.LatheGeometry(pts,36)}
 function liqIn(g,p,y0,y1,c,o=.5,ins=.012){const m=mesh(fillG(p,y0,Math.max(y1,y0+.002),ins),liq(c,o));g.add(m);Object.assign(g.userData,{liq:m,lp:p,ly0:y0,lv:y1,lins:ins});m.visible=y1>y0+.004;return m}
 function setLevel(g,y){const u=g.userData;if(!u.liq||Math.abs(y-u.lv)<.002)return;u.lv=y;u.liq.geometry.dispose();u.liq.geometry=fillG(u.lp,u.ly0,Math.max(y,u.ly0+.002),u.lins);u.liq.visible=y>u.ly0+.004}
 function marksP(g,p,ys,arc=.45){ys.forEach(y=>{const t=mesh(new THREE.TorusGeometry(interp(p,y)+.002,.0022,4,24,Math.PI*arc),ink);t.rotation.x=Math.PI/2;at(g,t,0,y,0)})}
@@ -634,13 +634,14 @@ function kinUpdate(ct,dt){let hiss=0,dirty=false;frostUpdate(ct);bubbleFX(ct,dt)
    if(p.g<=p.g0*.002||p.g<1e-4){if(wasLit||p.id!=='li'){PFX.burst('spark',w,p.id==='li'?4:24,{v:V3(0,1.5,0),spread:3,c:[1,.85,.5,1],floor:w.y-.05});PFX.pop(p.id==='k'?1.2:.7)}
     m.geometry.dispose();ct.g.remove(m);ct.alk.splice(i,1)}}}
  // ---- bakır + nitrik asit
- if((ct.sol.cutel||0)>1e-7&&wet){dirty=cuNitric(ct,dt,surf)||dirty;hiss+=ct.cuHiss||0}
+ const dk=dt*(1+(ct.mix||0)*1.2); // karıştırma: katı yüzeyine taze iyon taşınır
+ if((ct.sol.cutel||0)>1e-7&&wet){dirty=cuNitric(ct,dk,surf)||dirty;hiss+=ct.cuHiss||0}
  // ---- metal yer değiştirme (Zn + Cu²⁺, Cu + Ag⁺ …)
- if(wet&&((ct.sol.zn||0)>1e-9||(ct.sol.mg||0)>1e-9||(ct.sol.cutel||0)>1e-9))dirty=yerDegis(ct,dt)||dirty;
+ if(wet&&((ct.sol.zn||0)>1e-9||(ct.sol.mg||0)>1e-9||(ct.sol.cutel||0)>1e-9))dirty=yerDegis(ct,dk)||dirty;
  // ---- yükseltgenme–indirgenme (MnO₄⁻, Fe³⁺, Cu²⁺ + I⁻)
- if(wet)dirty=redoks(ct,dt,surf)||dirty;
+ if(wet)dirty=redoks(ct,dk,surf)||dirty;
  // ---- Ba(OH)₂·8H₂O + 2NH₄Cl (katı–katı, endotermik)
- if((ct.sol.baoh2||0)>1e-7&&(ct.sol.nh4cl||0)>1e-7){dirty=endo(ct,dt)||dirty}
+ if((ct.sol.baoh2||0)>1e-7&&(ct.sol.nh4cl||0)>1e-7){dirty=endo(ct,dk)||dirty}
  // ---- H2O2 ayrışması
  const n2=ct.tot.H2O2||0;if(n2>1e-6&&wet){const V=ct.aq/1000;let I=ct.tot.I||0;for(const k in ct.sol){const c=CHB[k].c;if(c&&c.I)I+=ct.sol[k]*c.I}
   const Mn=(ct.solg.mno2||0)+(ct.tot.MnO2f||0)*870,TK=ct.T+273.15,arr=Math.exp(-56000/8.314*(1/TK-1/298.15));
@@ -667,8 +668,8 @@ function satUpdate(ct){if(ct.aq<.05)return;if(Math.abs(ct.T-ct.st.sT)<.4&&Math.a
  const a=Object.keys(ct.st.sat||{}).join();ct.st=compute(ct);buildPileLazy(ct);if(ACTC===ct&&a!==Object.keys(ct.st.sat).join())card()}
 function contUpdate(ct,dt){satUpdate(ct);const s=ct.st,d=ct.d,m=ct.m,k=1-Math.exp(-dt*3.5);if(ct.T>(ct.Tmax||22))ct.Tmax=ct.T;if(ct.T<(ct.Tmin??22))ct.Tmin=ct.T;
  ct.T+=(22-ct.T)*(1-Math.exp(-dt/140));ct.cloud*=Math.exp(-dt/7);ct.bub*=Math.exp(-dt/(ct.st.mg>0?2.5:5));
- const yA=ct.hFor(ct.aq),yO=ct.hFor(ct.aq+ct.org),yQ=Math.min(ct.hFor(s.pptMol*4000),ct.y0+(yA-ct.y0)*.6);
- const up=(key,tg,mesh,a,b,ins)=>{if(Math.abs(d[key]-tg)<.0006&&mesh.userData.ok)return;d[key]+=(tg-d[key])*k;if(Math.abs(d[key]-tg)<.0006)d[key]=tg;mesh.userData.ok=1;mesh.geometry.dispose();const lo=a(),hi=b();mesh.visible=hi-lo>.003;mesh.geometry=fillG(ct.p,lo,Math.max(hi,lo+.002),ins)};
+ mixUpdate(ct,dt);const yA=ct.hFor(ct.aq),yO=ct.hFor(ct.aq+ct.org),yQ=ct.y0+(Math.min(ct.hFor(s.pptMol*4000),ct.y0+(yA-ct.y0)*.6)-ct.y0)*(ct.mixed?1-ct.cloud*.95:1);
+ const up=(key,tg,mesh,a,b,ins)=>{const dip=key==='a'&&ct.org<.05?(ct.dip||0):0;if(Math.abs(d[key]-tg)<.0006&&mesh.userData.ok&&Math.abs(dip-(mesh.userData.dip||0))<.002)return;mesh.userData.dip=dip;d[key]+=(tg-d[key])*k;if(Math.abs(d[key]-tg)<.0006)d[key]=tg;mesh.userData.ok=1;mesh.geometry.dispose();const lo=a(),hi=b();mesh.visible=hi-lo>.003;mesh.geometry=fillG(ct.p,lo,Math.max(hi,lo+.002),ins,Math.min(dip,(hi-lo)*.8))};
  up('a',yA,m.aq,()=>ct.y0,()=>d.a,ct.ins);up('o',yO,m.og,()=>d.a,()=>d.o,ct.ins);up('q',s.pptMol>0?yQ:ct.y0,m.pq,()=>ct.y0,()=>d.q,ct.ins+.003);
  const c=s.col.clone();let op=s.op;if(s.pcol&&ct.cloud>.01){c.lerp(s.pcol.clone().multiply(s.col),ct.cloud*.85);op=op+(.92-op)*ct.cloud}m.aM.color.copy(c);m.aM.opacity=op;{const b=s.pcol?ct.cloud:0;m.aM.roughness=.15+.6*b;m.aM.envMapIntensity=1-.6*b}m.oM.color.copy(s.ocol);m.oM.opacity=s.oop;if(s.pcol)m.qM.color.copy(s.pcol);
  m.bubs.forEach(b=>{if(ct.bub>.5&&ct.aq>0){b.visible=true;b.userData.t+=dt*(.8+ct.bub/40);if(b.userData.t>1){b.userData.t=0;const a=Math.random()*6.28,r=Math.random()*ct.r0*.7;b.userData.x=Math.cos(a)*r;b.userData.z=Math.sin(a)*r}
@@ -681,7 +682,7 @@ function contUpdate(ct,dt){satUpdate(ct);const s=ct.st,d=ct.d,m=ct.m,k=1-Math.ex
 mkCont('A','Beher A','b250',-14.6,9,3.4);mkCont('B','Beher B','b250',-13.2,9,3.4);mkCont('C','Beher 1 L','b1000',-11.4,9,3.2);mkCont('D','Erlenmayer','erl',-9.4,9,3.4);
 {const r=new THREE.Group();r.position.set(-6.8,9,3.4);scene.add(r);boxAt(3.4,.1,.9,wood,0,1.05,0,r);boxAt(3.4,.1,.9,wood,0,.05,0,r);boxAt(.1,1.1,.9,wood,-1.65,.55,0,r);boxAt(.1,1.1,.9,wood,1.65,.55,0,r);
  [1,2,3,4].forEach(i=>mkCont('T'+i,'Tüp '+i,'tup',-6.8-1.2+(i-1)*.8,9.06,3.4))}
-{TG=scene;const pi=put('piset',-4.3,9,3.6);const sp=put('spatul',-4.2,9,4.6);sp.rotation.y=.5;const bg=put('baget',-3.2,9,4.2);bg.rotation.z=Math.PI/2;bg.position.y=9.02;TG=null}
+{TG=scene;const pi=put('piset',-4.3,9,3.6);const sp=put('spatul',-4.2,9,4.6);sp.rotation.y=.5;const bg=put('baget',-3.2,9,4.2);bg.rotation.z=Math.PI/2;bg.position.y=9.02;bg.userData.placed='baget0';bg.userData.pid='baget';PICK.push(bg);TG=null}
 const selRing=mesh(new THREE.TorusGeometry(1,.035,8,48),sh(new THREE.MeshBasicMaterial({color:0xff4f8f})));selRing.rotation.x=Math.PI/2;selRing.visible=false;selRing.userData.noPick=1;scene.add(selRing);
 function selectCont(id){ACTC=CB[id];const ct=ACTC;if(!ct)return;selRing.scale.setScalar(ct.p.reduce((a,q)=>Math.max(a,q[0]),0)+.08);card()}
 
@@ -694,9 +695,10 @@ function selectCont(id){ACTC=CB[id];const ct=ACTC;if(!ct)return;selRing.scale.se
  const pl=new THREE.PointLight(0xfff4e6,.5,30,1.2);pl.position.set(36,20,0);scene.add(pl);
  const fg=mesh(new THREE.PlaneGeometry(36,14),paneM);fg.rotation.y=-Math.PI/2;fg.position.set(x0+.1,16,0);fg.userData.noPick=1;scene.add(fg);[-9,0,9].forEach(z=>boxAt(.2,14,.2,chrome,x0+.1,16,z*2,scene,false));
  tagNew(n0,'mdolap');
- const SZ=D.map(d=>{const g=make(d.id),s=new THREE.Box3().setFromObject(g).getSize(V3());dispose(g);return[d,Math.max(s.x,s.y,s.z)]}).sort((a,b)=>a[1]-b[1]);
- const rows=[19.7,16.2,12.7,9.02];SZ.forEach(([d,mx],i)=>{const r=Math.floor(i/11),j=i%11,g=make(d.id),b=new THREE.Box3().setFromObject(g),c=b.getCenter(V3());
-  const h=new THREE.Group();h.add(g);g.position.set(-c.x,-b.min.y,-c.z);h.scale.setScalar(Math.min(S14,3.2/mx));h.rotation.y=-Math.PI/2;h.position.set(cx-.2,rows[r],z0+1.6+j*3.28);h.userData.vit=d.id;scene.add(h);PICK.push(h)});
+ const SZ=D.map(d=>{const g=make(d.id),s=new THREE.Box3().setFromObject(g).getSize(V3());dispose(g);const k=Math.min(2.75/s.y,2.3/Math.max(s.x,s.z),6);return[d,k,s.y*k]}).sort((a,b)=>b[2]-a[2]);
+ // uzunlar üstte, yassılar göz hizasının altındaki raflarda: üstten bakınca seçilir. Küçük parçalar vitrinde büyütülmüş durur.
+ const rows=[19.7,16.2,9.02,12.7];SZ.forEach(([d,olc],i)=>{const r=Math.floor(i/11),j=i%11,g=make(d.id),b=new THREE.Box3().setFromObject(g),c=b.getCenter(V3());
+  const h=new THREE.Group();h.add(g);g.position.set(-c.x,-b.min.y,-c.z);h.scale.setScalar(olc);h.rotation.y=-Math.PI/2;h.position.set(cx-.2,rows[r],z0+1.6+j*3.28);h.userData.vit=d.id;scene.add(h);PICK.push(h)});
  OB.push([x0,x1,z0,z1])}
 
 // ---- boş deney masası
@@ -743,6 +745,47 @@ function burnerUpdate(dt){BURN.t+=dt;if(!BURN.on){for(const c of CONTS)c.onFlame
  let warm=0;for(const ct of CONTS){if(ct.g.userData.held||ct.g.parent!==scene)continue;const p=ct.g.position;
   if(Math.hypot(p.x-c.x,p.z-c.z)<.4&&Math.abs(p.y-BURN.top)<.15){ct.onFlame=1;warm=1;if(ct.aq+ct.org>0){heatCont(ct,BURN.P*dt);if(ct.T>=99.5)ct.bub=Math.max(ct.bub,30);tryIgnite(ct);ct.ht=(ct.ht||0)+dt;if(ct.ht>.5){ct.ht=0;if(ACTC===ct&&$('cs'))$('cs').textContent=statT(ct)}}}else ct.onFlame=0}
  return .05}
+
+// ---- ısıtıcılı manyetik karıştırıcı (ana tezgâhta çalışır) ve cam bagetle karıştırma
+const HOT={isi:0,hiz:0,T:22,ct:null,TS:[0,100,200,300],HS:[0,200,600,1000]};
+{const S=2,G=new THREE.Group();G.position.set(0,9,3.6);G.userData.hot=1;scene.add(G);PICK.push(G);HOT.G=G;HOT.top=9+.19*S;
+ const k=make('karistirici');k.scale.setScalar(S);k.children.forEach(o=>{if(o.position.z>.365)o.visible=false});G.add(k);
+ const cv2=document.createElement('canvas');cv2.width=256;cv2.height=128;const tx=new THREE.CanvasTexture(cv2);HOT.cv=cv2;HOT.tx=tx;
+ const ek=mesh(new THREE.PlaneGeometry(.36,.18),sh(new THREE.MeshBasicMaterial({map:tx})));ek.position.set(0,.15,.745);ek.castShadow=false;G.add(ek);
+ HOT.kn=[-.4,.4].map(x=>{const g=new THREE.Group();g.position.set(x,.15,.77);const a=mesh(new THREE.CylinderGeometry(.085,.095,.09,28),M({color:0x2b3034,roughness:.5}));a.rotation.x=Math.PI/2;g.add(a);const c=mesh(new THREE.BoxGeometry(.016,.07,.01),M({color:0xffffff}));c.position.set(0,.045,.047);g.add(c);G.add(g);return g});
+ HOT.led=mesh(new THREE.SphereGeometry(.026,12,8),M({color:0x2a2a2a,roughness:.4,emissive:0xff2a00,emissiveIntensity:0}));HOT.led.position.set(-.24,.2,.745);G.add(HOT.led)}
+function hotDraw(){const x=HOT.cv.getContext('2d'),y=[HOT.isi?HOT.TS[HOT.isi]+' °C':'kapalı',HOT.hiz?HOT.HS[HOT.hiz]+' /dk':'kapalı',Math.round(HOT.T/5)*5].join('|');if(HOT.yz===y)return;HOT.yz=y;const[a,b]=y.split('|');
+ x.fillStyle='#07161c';x.fillRect(0,0,256,128);x.font='600 22px system-ui,sans-serif';x.fillStyle='#8fb6c2';x.textAlign='left';x.fillText('ISI',12,42);x.fillText('HIZ',12,104);x.font='700 40px system-ui,sans-serif';x.textAlign='right';x.fillStyle=HOT.isi?'#ffb070':'#5f7f8a';x.fillText(a,246,48);x.fillStyle=HOT.hiz?'#7df0ff':'#5f7f8a';x.fillText(b,246,110);HOT.tx.needsUpdate=true}
+const hotYan=R=>R.point&&HOT.G.worldToLocal(R.point.clone()).x<0?'isi':'hiz'; // sol yarı ısı, sağ yarı karıştırma düğmesi
+const hotSicak=()=>HOT.T>=50;
+function hotAd(R){return hotYan(R)==='isi'?`Isıtma düğmesi · ${HOT.isi?'tabla '+HOT.TS[HOT.isi]+' °C':'kapalı'}${!HOT.isi&&hotSicak()?' (tabla hâlâ sıcak: '+fmt(HOT.T,0)+' °C)':''}`:`Karıştırma düğmesi · ${HOT.hiz?HOT.HS[HOT.hiz]+' devir/dk':'kapalı'}`}
+function hotEylem(R){const y=hotYan(R),n=(HOT[y]+1)%4;return n?(y==='isi'?HOT.TS[n]+' °C yap':HOT.HS[n]+' devir/dk yap'):'Kapat'}
+function hotCevir(R){const y=hotYan(R);HOT[y]=(HOT[y]+1)%4;PFX.pop(.25);const v=HOT[y],c=HOT.ct;
+ toast(y==='isi'?(v?`Tabla ${HOT.TS[v]} °C’ye ayarlandı${c?'':': ısıtmak için üstüne beher ya da erlenmayer koy'}`:'Isıtma kapandı. Tabla bir süre daha sıcak kalır'):(v?`Karıştırma ${HOT.HS[v]} devir/dk${c?'':': üstüne beher ya da erlenmayer koy'}`:'Karıştırma durdu'));showInfo('karistirici',HOT.G)}
+// kabı tablaya koyar; ısıtılmayan ya da düz durmayan kapları nedeniyle reddeder
+function hotKoy(ct){const n={tup:'Deney tüpü tablada dik durmaz: tüplükte ya da maşayla bekte ısıtılır',mezur:'Mezür ısıtılmaz: cam genleşir, ölçüsü bozulur ve çatlayabilir',balonjoje:'Balon joje ısıtılmaz: hacim çizgisi belli bir sıcaklığa göre ayarlıdır',balon:'Yuvarlak dipli balon düz tablada durmaz: ısıtma mantosu kullanılır'}[ct.pid];
+ if(n){toast(n);return}if(HOT.ct){toast('Tablada zaten bir kap var');return}const G=HOT.G.position;placeHand(V3(G.x,HOT.top,G.z));toast(HOT.hiz||HOT.isi?'Kap tablada: manyetik balık içine bırakıldı':'Kap tablada, manyetik balık içinde. Sol düğme ısıtır, sağ düğme karıştırır')}
+// etanol–su karışımının yaklaşık kaynama noktası (hacim oranı → °C)
+const ETKN=[[0,100],[.05,95.5],[.1,92.5],[.2,88],[.4,83.5],[.7,80],[1,78.2]];
+const kaynama=ct=>{if(ct.org>.05)return 81;const f=ct.aq>0?(ct.tot.EtOH||0)/ct.aq:0;for(let i=1;i<ETKN.length;i++)if(f<=ETKN[i][0]){const[a,b]=ETKN[i-1],[c,d]=ETKN[i];return b+(d-b)*(f-a)/(c-a)}return 78.2};
+function tablaIsit(ct,Q){heatCont(ct,Q);const kn=kaynama(ct),et=ct.tot.EtOH||0;if(kn<99.9&&ct.T>kn){const J=(ct.T-kn)*4.18*(ct.aq+ct.org);ct.T=kn;ct.bub=Math.max(ct.bub,25);
+  if(ct.org>.05){ct.org=Math.max(0,ct.org-J/278);if(ct.org<.05)ct.org=0;ct.kobs.add('Siklohekzan 81 °C’de kaynıyor')}else{const v=Math.min(et,J/667);ct.tot.EtOH=et-v;ct.aq=Math.max(0,ct.aq-v);ct.kobs.add('Etanol sudan önce buharlaşıyor')}}
+ if(ct.T>=99.5&&ct.aq>.05)ct.bub=Math.max(ct.bub,30)}
+function hotUpdate(dt){const H=HOT,hedef=H.isi?H.TS[H.isi]:22;H.T+=(hedef-H.T)*(1-Math.exp(-dt/(hedef>H.T?7:45)));hotDraw();H.kn[0].rotation.z=-H.isi*Math.PI/2.4;H.kn[1].rotation.z=-H.hiz*Math.PI/2.4;H.led.material.emissiveIntensity=hotSicak()?2.5:0;
+ const c=H.G.position;H.ct=null;for(const ct of CONTS){const p=ct.g.position,ust=!ct.g.userData.held&&ct.g.parent===scene&&Math.hypot(p.x-c.x,p.z-c.z)<.3&&Math.abs(p.y-H.top)<.1;ct.onHot=ust?1:0;if(!ust){ct.dev=0;continue}
+  H.ct=ct;ct.dev=H.HS[H.hiz];const m=ct.aq+ct.org;if(m>0&&H.T>ct.T)tablaIsit(ct,1.6*(1+(ct.mix||0)*.25)*(H.T-ct.T)*dt)}
+ if(H.isi&&H.ct&&H.ct!==H.uy&&fuelOf(H.ct)){H.uy=H.ct;toast('Yanıcı sıvı: açık alevsiz ısıtma doğru seçim. Yine de buharı yakındaki aleve ulaşırsa tutuşur')}if(!H.ct)H.uy=null;
+ else if(H.ct===ACTC&&!KBAS&&(H.isi||H.hiz||H.kt>0)&&(H.kt=(H.kt||0)+dt)>1.5){H.kt=0;card()}}
+// kabın karışma durumu: mix 0–1 (yumuşar), dip = girdabın derinliği
+function mixUpdate(ct,dt){const m=ct.m;if(ct.bagT>0){ct.bagT-=dt;if(ct.bagT<=0||ct.g.userData.held){ct.bagT=0;if(m.bag){dispose(m.bag);m.bag=null}if(HAND)HAND.obj.visible=true}}
+ const sivi=ct.aq+ct.org>.5,dev=ct.dev||0,hdf=sivi?Math.max(dev/1000,ct.bagT>0?.45:0):0;if(!ct.onHot&&!ct.mix&&!hdf&&!m.bar)return;
+ ct.mix=(ct.mix||0)+(hdf-(ct.mix||0))*(1-Math.exp(-dt*1.8));if(ct.mix<.004&&!hdf)ct.mix=0;const derin=ct.d.a-ct.y0;ct.dip=ct.org<.05?Math.min(derin*.75,.42)*Math.pow(ct.mix,1.6):0;
+ if(ct.onHot&&!m.bar){m.bar=make('balik');m.bar.scale.setScalar(Math.min(1.9,ct.r0*1.1/.144));m.bar.position.y=ct.y0;m.bar.traverse(o=>{o.userData.noPick=1});ct.g.add(m.bar)}else if(!ct.onHot&&m.bar){dispose(m.bar);m.bar=null}
+ const w=ct.mix*26*dt;if(m.bar)m.bar.rotation.y+=dev?dt*(4+dev*.022):w;if(sivi)m.pile.rotation.y+=w*.4;
+ if(m.bag){const a=(3-ct.bagT)*8,q=ct.r0*.55;m.bag.position.set(Math.cos(a)*q,ct.y0+.02,Math.sin(a)*q);m.bag.rotation.set(Math.sin(a)*.12,0,-Math.cos(a)*.12)}
+ if(ct.mix>.1&&ct.st.pptMol>1e-9&&ct.aq>.5){ct.mixed=1;const t=Math.min(1,ct.st.pptMol/(ct.aq/1000)*90+.25)*Math.min(1,ct.mix*2.2);if(t>ct.cloud)ct.cloud+=(t-ct.cloud)*(1-Math.exp(-dt*2.5))}}
+function bagetle(ct){if(ct.bagT>0)return;if(ct.aq+ct.org<=.5){toast('Kapta karıştırılacak sıvı yok');return}if(ct.small||ct.pid==='balonjoje'){toast(ct.pid==='tup'?'Tüp bagetle karıştırılmaz: dibi kırılabilir. Tüpe hafifçe vurularak çalkalanır':'Bu kap bagetle karıştırılmaz: ağzı kapatılıp ters çevrilerek çalkalanır');return}
+ const b=make('baget');b.scale.set(1.4,Math.max(1,ct.rim+.6),1.4);b.traverse(o=>{o.userData.noPick=1});ct.g.add(b);ct.m.bag=b;ct.bagT=3;HAND.obj.visible=false;PFX.clink('cam',.5);toast(ct.st.pptMol>1e-7?'Karıştırılıyor: çökelek dipten kalkıp sıvıya dağıldı':'Bagetle karıştırılıyor');selectCont(ct.id)}
 
 // ================= DENEY İSTASYONLARI =================
 const ST_POS={titr:[9,9,3.2,0],basit:[-25,9,-26.2,0],frak:[21,9,-26.4,0],ekstr:[-12,9,-26.4,0],krist:[0,9,-3.4,Math.PI]};
@@ -1032,6 +1075,8 @@ function rxList(ct){const s=ct.st,R=[],add=(eq,why,num)=>R.push({eq,why,num});if
  if((s.nh4n||0)>1e-7)add('NH₄⁺ + OH⁻ → NH₃ + H₂O','Amonyum iyonu zayıf bir asittir (Ka = 5,6×10⁻¹⁰): kuvvetli bazla proton vererek amonyağa dönüşür. Kabın ağzında keskin amonyak kokusu duyulur.',`${n3(s.nh4n)}mol NH₃`);
  if((s.nh4d||0)>1e-7)add('NH₄Cl(k) → NH₄⁺(aq) + Cl⁻(aq)','Amonyum klorür suda çözünürken ortamdan ısı çeker (ΔH = +14,8 kJ/mol): çözelti soğur. Hazır soğuk kompreslerin çalışma ilkesi budur.',`${n3(s.nh4d)}mol · ${fmt(s.nh4d*14.78,2)} kJ soğuruldu`);
  if(ct.onFlame&&ct.aq+ct.org>0)add('Isıtma (Bunsen beki)',`Alevin ısısı tel kafes ve cam üzerinden sıvıya geçer. Suyun öz ısısı 4,18 J/(g·°C): 100 mL suyu 1 °C ısıtmak için 418 J gerekir.`,`şimdi ${fmt(ct.T,1)} °C`);
+ if(ct.onHot&&HOT.T>ct.T+3&&ct.aq+ct.org>0)add('Isıtma (ısıtıcı tabla)','Isı, sıcak tabladan cama ve sıvıya iletimle geçer; tabla ile sıvı arasındaki sıcaklık farkı büyüdükçe ısınma hızlanır. Sıvı aynı anda havaya ısı kaybettiği için tabladan daha düşük bir sıcaklıkta dengelenir.',`tabla ${fmt(HOT.T,0)} °C · sıvı ${fmt(ct.T,1)} °C`);
+ if((ct.mix||0)>.1)add('Karıştırma','Karıştırma derişimi ve sıcaklığı her yerde eşitler, çökeleği askıda tutar. Katı ile çözelti arasındaki tepkimeler hızlanır, çünkü katının yüzeyine sürekli taze iyon gelir. Dengenin yerini değiştirmez.',ct.dev?ct.dev+' devir/dk':'cam baget');
  if((ct.evap||0)>.05)add('H₂O(s) → H₂O(g)','Su 100 °C’de kaynar: verilen ısı artık sıcaklığı yükseltmez, suyu buhara çevirir (buharlaşma ısısı 2257 J/g). Çözünmüş maddeler kapta kalır ve derişir.',`${fmt(ct.evap,1)} mL su buharlaştı`);
  return R}
 function indTxt(ct){const x=ct.tot,s=ct.st,o=[];if(s.pH==null||ct.aq<=.5)return o;const pH=s.pH;
@@ -1087,14 +1132,14 @@ function closeInspect(){if(INS){dispose(INS);INS=null}$('insp').hidden=true}
 // ---- seçme
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();ray.layers.enable(1); // 1. katman: birleştirilmiş çizimin asılları (yalnızca seçim için)
 const vis=o=>{while(o){if(!o.visible||o.userData.held)return false;o=o.parent}return true};
-function resolve(o){let part=null,po=null;while(o){const u=o.userData;if(u.chem)return{t:'chem',id:u.chem,obj:o};if(u.cont)return{t:'cont',id:u.cont,obj:o};if(u.burner)return{t:'burner',obj:o};if(u.candle)return{t:'candle',obj:o};if(u.placed)return{t:'placed',id:u.pid,obj:o};if(u.vit)return{t:'vit',id:u.vit,obj:o};
+function resolve(o){let part=null,po=null;while(o){const u=o.userData;if(u.chem)return{t:'chem',id:u.chem,obj:o};if(u.cont)return{t:'cont',id:u.cont,obj:o};if(u.burner)return{t:'burner',obj:o};if(u.hot)return{t:'hot',obj:o};if(u.candle)return{t:'candle',obj:o};if(u.placed)return{t:'placed',id:u.pid,obj:o};if(u.vit)return{t:'vit',id:u.vit,obj:o};
  if(u.st)return{t:'st',id:u.st,part,obj:po||o};if(u.cab)return{t:'cab',obj:o};if(u.sink)return{t:'sink',obj:o};if(u.fix)return{t:'fix',id:u.fix,obj:o};if(u.floor)return{t:'floor'};if(u.id&&!part){part=u.id;po=o}o=o.parent}return{t:'none'}}
 function pick(cx,cy){const r=cv.getBoundingClientRect();ptr.set((cx-r.left)/r.width*2-1,-(cy-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
  let base=null;// tezgâh yüzeyi kabın tabanıyla aynı hizadaysa (eşit uzaklık) nesne seçilsin
  for(const h of ray.intersectObjects(scene.children,true)){if(base&&h.distance>base.d+.05)break;const o=h.object;if(o.userData.noPick||o.isSprite||o.isLine||!vis(o))continue;const R=resolve(o);R.point=h.point;R.n=h.face?h.face.normal.clone().transformDirection(o.matrixWorld):V3(0,1,0);if(base&&(R.t==='none'||R.t==='floor'))continue;if(R.t==='none'&&!HAND){base={R,d:h.distance};continue}return R}return base&&base.R}
-const canPlace=R=>HAND&&R&&R.t!=='floor'&&R.t!=='chem'&&R.t!=='vit'&&R.n&&R.n.y>.7;
+const canPlace=R=>HAND&&R&&R.t!=='floor'&&R.t!=='chem'&&R.t!=='vit'&&R.t!=='hot'&&!(R.t==='cont'&&HAND.obj.userData.pid==='baget')&&R.n&&R.n.y>.7;
 function nameOf(R){if(!R)return'';if(canPlace(R))return'Buraya koy';if(R.t==='chem')return CHB[R.id].ad;if(R.t==='cont')return CB[R.id].name;if(R.t==='placed')return(infoOf(R.id)||{}).ad||'';if(R.t==='vit')return VQ.on?'':byId[R.id].ad;
- if(R.t==='cab')return'Kimyasal dolabı';if(R.t==='burner')return'Bunsen beki'+(BURN.on?' · yanıyor':'');if(R.t==='candle')return'Mum'+(CANDLE.lit?' · yanıyor':' · sönük');if(R.t==='sink')return'Lavabo';if(R.t==='fix')return(infoOf(R.id)||{}).ad||'';
+ if(R.t==='hot')return HAND?'Isıtıcılı manyetik karıştırıcı':hotAd(R);if(R.t==='cab')return'Kimyasal dolabı';if(R.t==='burner')return'Bunsen beki'+(BURN.on?' · yanıyor':'');if(R.t==='candle')return'Mum'+(CANDLE.lit?' · yanıyor':' · sönük');if(R.t==='sink')return'Lavabo';if(R.t==='fix')return(infoOf(R.id)||{}).ad||'';
  if(R.t==='st')return ACT&&ACT.kind==='st'&&ACT.ref===R.id&&R.part&&infoOf(R.part)?infoOf(R.part).ad:EX[R.id].ad;return''}
 function hideTag(){$('tag').style.display='none'}
 const selBox=new THREE.Box3Helper(new THREE.Box3(),0xff4f8f);selBox.userData.noPick=1;selBox.visible=false;selBox.material.depthTest=false;selBox.material.transparent=true;selBox.renderOrder=10;scene.add(selBox);
@@ -1112,7 +1157,7 @@ function showInfo(id,obj,opt={}){SEL={id,obj,opt};selHide=opt.hand?0:7;if(obj){o
 function tini(o){let c=0,p=0,m=0;o.traverse(x=>{if(!x.isMesh||Array.isArray(x.material))return;const t=x.material;if(t.transmission>0||t===amber)c++;else if(t.metalness>.5)m++;else p++});return c?'cam':m>=p?'metal':'plastik'}
 function toHand(o){PFX.clink(tini(o),.5);o.userData.geldi=o.parent===scene&&o.position.lengthSq()>0?{p:o.position.clone(),r:o.rotation.clone()}:null;if(o.parent)o.parent.remove(o);o.userData.held=1;o.userData.ps=o.scale.x;o.position.set(0,0,0);o.rotation.set(0,0,0);o.updateMatrixWorld(true);const s=new THREE.Box3().setFromObject(o).getSize(V3()),mx=Math.max(s.x,s.y,s.z)||1;
  o.scale.multiplyScalar(Math.min(1,1.6/mx));camera.add(o);o.position.set(1.15,-1.3,-3.1);o.rotation.set(.12,-.6,0);o.traverse(m=>{if(m.isMesh)m.castShadow=false});HAND={obj:o};selBox.visible=false;showInfo(pidOf(o),null,{hand:1});hideTag()}
-function placeHand(p){const o=HAND.obj;o.visible=true;PFX.clink(tini(o),.9);PFX.pop(.12);camera.remove(o);o.userData.held=0;o.scale.setScalar(o.userData.ps);o.position.copy(p);o.rotation.set(0,cam.yaw,0);scene.add(o);o.traverse(m=>{if(m.isMesh)m.castShadow=!(m.material.transparent||m.material.transmission>0)});HAND=null;renderer.shadowMap.needsUpdate=true;
+function placeHand(p){const o=HAND.obj;o.visible=true;PFX.clink(tini(o),.9);PFX.pop(.12);camera.remove(o);o.userData.held=0;o.scale.setScalar(o.userData.ps);o.position.copy(p);o.rotation.set(0,cam.yaw,0);if(o.userData.pid==='baget'){o.rotation.z=Math.PI/2;o.position.y+=.02*o.scale.x}scene.add(o);o.traverse(m=>{if(m.isMesh)m.castShadow=!(m.material.transparent||m.material.transmission>0)});HAND=null;renderer.shadowMap.needsUpdate=true;
  const ct=o.userData.cont?CB[o.userData.cont]:null;showInfo(pidOf(o),o,{item:1,ct})}
 // R / "Yerine koy": tezgâhtan alınan kap ya da malzeme içindekilerle birlikte alındığı yere döner; dolaptan yeni gelen dolaba kalkar
 function birak(){const o=HAND&&HAND.obj;if(!o)return;const g=o.userData.geldi;if(g&&!o.userData.ext&&!o.userData.bottle){placeHand(g.p);o.rotation.copy(g.r);toast('Alındığı yere kondu')}else removeItem(o)}
@@ -1136,7 +1181,7 @@ function updCross(){const v=LOCK||KB;$('ch').hidden=!v;if(!v){$('aim').hidden=tr
 document.addEventListener('pointerlockchange',()=>{LOCK=document.pointerLockElement===cv;if(LOCK){LOCKED1=true;hideTag();lastE=null;pd=null;if(ACT||AMT||INS)unlock()}updCross()});
 document.addEventListener('pointerlockerror',()=>{if(!LOCKED1)NOLOCK=true;updCross()});
 const hovBox=new THREE.Box3Helper(new THREE.Box3(),0xffffff);hovBox.userData.noPick=1;hovBox.visible=false;hovBox.material.depthTest=false;hovBox.material.transparent=true;hovBox.material.opacity=.75;hovBox.renderOrder=10;scene.add(hovBox);
-function interRoots(){const a=[];scene.children.forEach(o=>{const u=o.userData;if(u.chem||u.cont||u.placed||u.vit)a.push(o);else if(u.st)o.children.forEach(c=>{if(c.userData.id)a.push(c)})});return a}
+function interRoots(){const a=[];scene.children.forEach(o=>{const u=o.userData;if(u.chem||u.cont||u.placed||u.vit||u.hot)a.push(o);else if(u.st)o.children.forEach(c=>{if(c.userData.id)a.push(c)})});return a}
 const pv2=V3(0,0,0),bbT=new THREE.Box3();
 function assist(cx,cy,R){const H=HAND&&HAND.obj,pour=H&&(H.userData.bottle||H.userData.cont);
  if(R&&!['none','floor','fix'].includes(R.t)&&!(pour&&R.t!=='cont'&&canPlace(R)))return R;
@@ -1149,11 +1194,12 @@ function actOf(R){if(!R)return'';const H=HAND&&HAND.obj,hb=H&&H.userData.bottle,
  if(R.t==='cont'&&!H&&CB[R.id]&&CB[R.id].fire)return'Ağzını kapat (söndür)';
  if(R.t==='cont'&&(hb||hc)&&CB[R.id]&&CB[R.id].g!==H)return hb?'Ekle':'Dök';
  if(hc&&(R.t==='chem'||(R.t==='placed'&&R.obj.userData.bottle)))return'Ekle';
+ if(R.t==='hot')return hc?'Üstüne koy':H?'':hotEylem(R);if(R.t==='cont'&&H&&H.userData.pid==='baget')return'Karıştır';
  if(R.t==='sink'&&hc)return'Boşalt';if(canPlace(R))return'Koy';
  if(VQ.on)return'';if(['chem','cont','placed','vit'].includes(R.t))return H?'':'Al';
  if(R.t==='st')return ACT&&ACT.kind==='st'&&ACT.ref===R.id?(R.part&&EX[R.id].act[R.part]?'Aç / kapat':''):'Yaklaş';
  if(R.t==='cab')return cab.open?'Kapat':'Aç';if(R.t==='burner'&&hb)return'Alev testi';if(R.t==='candle')return hc?'Gazı muma dök':!HAND&&!CANDLE.lit?'Yak':'';if(R.t==='burner'&&!HAND)return BURN.on?'Söndür':'Yak';return''}
-function hov(R){if(R&&R.obj&&!['floor','none','fix','cab','sink'].includes(R.t)&&!(R.t==='st'&&!R.part)){hovBox.box.setFromObject(R.obj);hovBox.visible=true}else hovBox.visible=false}
+function hov(R){if(R&&R.t==='hot'&&!HAND){hovBox.box.setFromObject(HOT.kn[hotYan(R)==='isi'?0:1]);hovBox.visible=true}else if(R&&R.obj&&!['floor','none','fix','cab','sink'].includes(R.t)&&!(R.t==='st'&&!R.part)){hovBox.box.setFromObject(R.obj);hovBox.visible=true}else hovBox.visible=false}
 // ---- bağlama duyarlı kısa ipucu (yalnızca durum değişince birkaç saniye görünür)
 const HINT={el:null,txt:'',t:0,start:0};
 function hintText(){const H=HAND&&HAND.obj,barOn=$('bar')&&!$('bar').hidden;if(TOUCH)return'';
@@ -1161,6 +1207,7 @@ function hintText(){const H=HAND&&HAND.obj,barOn=$('bar')&&!$('bar').hidden;if(T
  if(H&&H.userData.bottle)return'<b>Sol tık</b> bir kaba: ekle · yanan beke: alev testi · <b>R</b>: şişeyi bırak';
  if(H&&H.userData.cont)return'<b>Sol tık</b> başka kaba: dök · masaya: koy · lavaboya: boşalt · <b>R</b>: yerine koy';
  if(H&&H.userData.ext)return'<b>Sol tık</b> aleve: püskürt · masaya: koy · <b>R</b>: yerine as';
+ if(H&&H.userData.pid==='baget')return'<b>Sol tık</b> bir kaba: karıştır · masaya: koy · <b>R</b>: kaldır';
  if(H)return'<b>Sol tık</b> masaya: koy · <b>F</b>: incele · <b>R</b>: kaldır';
  if(VQ.on)return'<b>'+(TOUCH?'Dokun':'Tıkla')+'</b>: adı verilen parça'+(TOUCH?'':' · <b>Esc</b>: çık');
  if(barOn)return'<b>1–4</b>: düğmeler · <b>Q/E</b>: adım · <b>H</b>: neden? · <b>W A S D</b> ya da <b>Esc</b>: çık';
@@ -1195,6 +1242,8 @@ function use(R){if(VQ.on){if(R&&R.t==='vit')sinavSec(R.id,R.obj);return}if(!R)re
  if(H&&H.userData.ext){const T=extTarget(R);if(T){spray(T);return}}
  if(t==='cont'&&CB[R.id]&&(hb||hc)&&CB[R.id].g!==H){const dst=CB[R.id];if(hb)openAmt(hb,dst);else pourDlg(hc,dst);return}
  if(hc&&(t==='chem'||(t==='placed'&&R.obj.userData.bottle))){openAmt(t==='chem'?R.id:R.obj.userData.bottle,hc);return}
+ if(t==='hot'){if(hc)hotKoy(hc);else if(H)toast('Tablaya yalnızca beher ya da erlenmayer gibi düz dipli kap konur');else hotCevir(R);return}
+ if(t==='cont'&&CB[R.id]&&H&&H.userData.pid==='baget'){bagetle(CB[R.id]);return}
  if(t==='sink'&&hc){emptyCont(hc);tilt();return}
  if(t==='burner'&&hb){flameTest(hb);return}
  if(t==='candle'){if(hc){pourGas(hc);tilt();return}if(H){toast('Elin dolu');return}if(!CANDLE.lit){CANDLE.lit=true;toast('Mum yakıldı')}else toast('Mum yanıyor: CO₂ dolu bir kabı eline alıp muma tıklarsan gazı üstüne dökersin');return}
@@ -1203,7 +1252,7 @@ function use(R){if(VQ.on){if(R&&R.t==='vit')sinavSec(R.id,R.obj);return}if(!R)re
  if(t==='chem'){if(H){toast('Elin dolu');return}takeBottle(R.id);return}
  if(t==='cont'&&CB[R.id]&&CB[R.id].fire&&!H){snuff(CB[R.id]);return}
  if(t==='cont'||t==='placed'){if(H){toast('Elin dolu');return}if(t==='cont')selectCont(R.id);toHand(R.obj);return}
- if(t==='vit'){if(H){toast('Elin dolu');return}takeFromCab(R.id);return}
+ if(t==='vit'){if(H){toast('Elin dolu');return}if(R.id==='karistirici'){toast('Çalışan karıştırıcı ana tezgâhın ortasında kurulu: üstüne bir beher koy');showInfo(R.id,R.obj);return}takeFromCab(R.id);return}
  if(t==='cab'){cab.open=cab.open?0:1;showInfo('kdolap',R.obj);return}
  if(t==='st'){const here=ACT&&ACT.kind==='st'&&ACT.ref===R.id;if(!here)openView('st',R.id);if(R.part){if(here){const a=EX[R.id].act[R.part],b=a&&$(a);if(b)b.click()}showInfo(R.part,R.obj,{part:1})}return}
  if(t==='sink'){showInfo('lavabo',R.obj);return}
@@ -1363,7 +1412,7 @@ function tick(now){const dt=clamp((now-last)/1000||.016,0,.05);last=now;
  viewShift(dt);camera.position.copy(cam.p);camera.rotation.set(cam.pitch,cam.yaw,0);
  {const sh=PFX.update(dt,camera,innerHeight*DPR);if(sh){camera.position.x+=sh[0];camera.position.y+=sh[1]}}
  for(const k in STN)STN[k].c.update&&STN[k].c.update(dt);
- {let HI=0;CONTS.forEach(c=>{HI+=kinUpdate(c,dt);contUpdate(c,dt)});HI+=burnerUpdate(dt);HI+=sprayUpdate(dt);HI+=eyeUpdate(dt);candleUpdate(dt);pourUpdate(dt);hintUpdate(dt);qualityWatch(dt);guideUpdate(dt);PFX.hiss(HI)}flowT.offset.x-=dt*1.1;jackT.offset.y+=dt*.8;
+ {let HI=0;CONTS.forEach(c=>{HI+=kinUpdate(c,dt);contUpdate(c,dt)});HI+=burnerUpdate(dt);hotUpdate(dt);HI+=sprayUpdate(dt);HI+=eyeUpdate(dt);candleUpdate(dt);pourUpdate(dt);hintUpdate(dt);qualityWatch(dt);guideUpdate(dt);PFX.hiss(HI)}flowT.offset.x-=dt*1.1;jackT.offset.y+=dt*.8;
  if(ACTC&&ACTC.g.parent&&!ACTC.g.userData.held){ACTC.g.getWorldPosition(tmpV);selRing.position.set(tmpV.x,tmpV.y+.01,tmpV.z);selRing.visible=true}else selRing.visible=false;
  selT+=dt;if(selT>.25&&SEL&&SEL.obj&&selBox.visible){selT=0;if(SEL.obj.parent&&!SEL.obj.userData.held)selBox.box.setFromObject(SEL.obj);else selBox.visible=false}
  const ca=cab.a;cab.a+=(cab.open-cab.a)*(1-Math.exp(-dt*4));cab.L.rotation.y=1.75*cab.a;cab.R.rotation.y=-1.75*cab.a;
@@ -1373,7 +1422,7 @@ function tick(now){const dt=clamp((now-last)/1000||.016,0,.05);last=now;
  shT+=dt;if(shT>[1.2,.6,.35][QUAL.lv]||Math.abs(cab.a-ca)>.002){shT=0;renderer.shadowMap.needsUpdate=true}
  hovT+=dt;if(hovT>.08&&started&&!INS){hovT=0;if(LOCK||KB){AIM=aimPick();setAim(AIM)}else if(lastE&&!pd){const R=assist(lastE.clientX,lastE.clientY,pick(lastE.clientX,lastE.clientY));AIM=R;hov(R);const n=nameOf(R),ac=actOf(R),t=$('tag');
   if(n||ac){t.textContent=n&&!canPlace(R)?n+(ac?' · '+ac:''):ac;t.style.display='block';t.style.left=lastE.clientX+'px';t.style.top=lastE.clientY+'px';cv.style.cursor='pointer'}else{t.style.display='none';cv.style.cursor='default'}lastE=null}}
- {const ist=!!ACT&&ACT.kind==='st';if(HAND)HAND.obj.visible=!ist;if(VOF.ist!==ist){VOF.ist=ist;document.body.classList.toggle('ist',ist)}} // istasyonda eldeki nesne düzeneği örtmesin
+ {const ist=!!ACT&&ACT.kind==='st';if(HAND)HAND.obj.visible=!ist&&!CONTS.some(c=>c.bagT>0);if(VOF.ist!==ist){VOF.ist=ist;document.body.classList.toggle('ist',ist)}} // istasyonda eldeki nesne düzeneği örtmesin
  if(HAND){const dik=camera.aspect<.9,hz=dik?4.4:3.1;HAND.obj.position.set(Math.min(1.15,Math.max(.35,hz*Math.tan(camera.fov*Math.PI/360)*camera.aspect-.62)),dik?-1.95:-1.3,-hz);if(HAND.tilt>0){HAND.tilt-=dt*1.2;HAND.obj.rotation.z=-1.3*Math.sin(Math.max(0,HAND.tilt)*Math.PI)}else HAND.obj.rotation.z=0}
  if(selHide>0){selHide-=dt;if(selHide<=0&&SEL&&!SEL.opt.hand){$('sel').hidden=true;selBox.visible=false;SEL=null}}
  if(FX.on)composer.render();else renderer.render(scene,camera);
@@ -1387,5 +1436,5 @@ $('lp').textContent=TOUCH?'Sürükle: bak · dokun: kullan ya da yürü · iki p
 $('ilk').onclick=()=>{$('enter').onclick();guideOn()};
 $('enter').onclick=()=>{PFX.initAudio();$('intro').remove();started=true;camGo(V3(0,16,21),V3(0,13,0));relock()};
 // geliştirme kolaylığı: adres sonuna ?gir yazılırsa giriş ekranı atlanır; konsolda window.lab ile kamera yönetilir
-if(import.meta.env.DEV){window.lab={PICK,takeFromCab,removeItem,placeHand,transfer,EXT,PPE,setPPE,hazards,hzCt,hzCh,tryIgnite,CANDLE,pourGas,QUAL,setQuality,takeBottle,dropHand:()=>{if(HAND){camera.remove(HAND.obj);HAND=null}},pourFX,flameTest,snuff,BURN,burnerToggle,selectCont,pause:v=>renderer.setAnimationLoop(v?null:tick),step:(n,dt=1/60)=>{for(let i=0;i<n;i++)tick(last+dt*1000)},cam,camGo,V3,FX,PFX,CB,CHB,addChem,emptyCont,STN,ssao,bloom,toneFX,look:(p,t)=>{anim=false;cam.p.set(...p);const d=V3(...t).sub(cam.p);cam.yaw=Math.atan2(-d.x,-d.z);cam.pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));MODE='focus'}};if(location.search.includes('gir')){$('intro').remove();started=true}}
+if(import.meta.env.DEV){window.lab={PICK,takeFromCab,removeItem,placeHand,transfer,EXT,PPE,setPPE,hazards,hzCt,hzCh,tryIgnite,CANDLE,pourGas,QUAL,setQuality,takeBottle,dropHand:()=>{if(HAND){camera.remove(HAND.obj);HAND=null}},pourFX,flameTest,snuff,BURN,HOT,use,bagetle,hotKoy,hand:()=>HAND,burnerToggle,selectCont,pause:v=>renderer.setAnimationLoop(v?null:tick),step:(n,dt=1/60)=>{for(let i=0;i<n;i++)tick(last+dt*1000)},cam,camGo,V3,FX,PFX,CB,CHB,addChem,emptyCont,STN,ssao,bloom,toneFX,look:(p,t)=>{anim=false;cam.p.set(...p);const d=V3(...t).sub(cam.p);cam.yaw=Math.atan2(-d.x,-d.z);cam.pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));MODE='focus'}};if(location.search.includes('gir')){$('intro').remove();started=true}}
 }
